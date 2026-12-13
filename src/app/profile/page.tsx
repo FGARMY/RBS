@@ -13,6 +13,7 @@ import {
   ChevronDown,
   ChevronUp,
   AlertCircle,
+  Github,
 } from "lucide-react";
 import { ConfirmDialog, Skeleton } from "@/components/ui/Primitives";
 
@@ -68,6 +69,7 @@ export default function ProfilePage() {
   const [saving, setSaving] = useState(false);
   const [dirty, setDirty] = useState(false);
   const [importing, setImporting] = useState(false);
+  const [syncingGithub, setSyncingGithub] = useState(false);
 
   const [aiNote, setAiNote] = useState("");
   const [aiAdding, setAiAdding] = useState(false);
@@ -184,6 +186,38 @@ export default function ProfilePage() {
     }
   }
 
+  async function handleGithubSync() {
+    setSyncingGithub(true);
+    try {
+      const res = await fetch("/api/profile/import-github", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ username: data.githubUrl }),
+      });
+      const json = await res.json();
+      if (!res.ok) throw new Error(json.error);
+      const newProjects = json.projects || [];
+      const newSkills = json.skills || [];
+      if (newProjects.length === 0 && newSkills.length === 0) {
+        toast.info(json.message || "No new GitHub projects found");
+        return;
+      }
+      updateData({
+        ...data,
+        projects: [...newProjects, ...data.projects],
+        skills: [...data.skills, ...newSkills],
+      });
+      setActiveTab("projects");
+      toast.success(
+        `Imported ${newProjects.length} project(s) & ${newSkills.length} skill(s) from GitHub — tap Save Profile!`
+      );
+    } catch (err) {
+      toast.error(err instanceof Error ? err.message : "GitHub sync failed");
+    } finally {
+      setSyncingGithub(false);
+    }
+  }
+
   async function saveAnswer(item: AnswerItem) {
     const method = item.id ? "PUT" : "POST";
     const res = await fetch("/api/answers", {
@@ -233,11 +267,21 @@ export default function ProfilePage() {
             Update once here — syncs to all role resumes & JD tailoring.
           </p>
         </div>
-        <label className="min-h-11 px-4 rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 text-sm font-medium inline-flex items-center gap-2 cursor-pointer hover:bg-slate-50 dark:hover:bg-slate-800">
-          {importing ? <Loader2 className="w-4 h-4 animate-spin" /> : <Upload className="w-4 h-4" />}
-          {importing ? "Importing..." : "Import PDF / DOCX"}
-          <input type="file" accept=".pdf,.docx,.txt" className="hidden" onChange={handleFileUpload} />
-        </label>
+        <div className="flex flex-wrap gap-2">
+          <button
+            onClick={handleGithubSync}
+            disabled={syncingGithub}
+            className="min-h-11 px-4 rounded-xl bg-slate-900 dark:bg-slate-100 text-white dark:text-slate-900 text-sm font-medium inline-flex items-center gap-2 hover:opacity-90 disabled:opacity-50"
+          >
+            {syncingGithub ? <Loader2 className="w-4 h-4 animate-spin" /> : <Github className="w-4 h-4" />}
+            {syncingGithub ? "Scanning GitHub..." : "Sync GitHub"}
+          </button>
+          <label className="min-h-11 px-4 rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 text-sm font-medium inline-flex items-center gap-2 cursor-pointer hover:bg-slate-50 dark:hover:bg-slate-800">
+            {importing ? <Loader2 className="w-4 h-4 animate-spin" /> : <Upload className="w-4 h-4" />}
+            {importing ? "Importing..." : "Import PDF / DOCX"}
+            <input type="file" accept=".pdf,.docx,.txt" className="hidden" onChange={handleFileUpload} />
+          </label>
+        </div>
       </div>
 
       {/* Add with AI Bar */}
