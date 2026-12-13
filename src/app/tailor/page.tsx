@@ -292,19 +292,27 @@ export default function TailorPage() {
                 </button>
               ))}
             </div>
-            <div className="flex gap-2">
+            <div className="flex flex-wrap gap-2">
+              <a
+                href={`/api/resumes/export?tailoredId=${result.tailoredResume.id}&format=pdf`}
+                download
+                className="min-h-10 px-3.5 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white text-xs font-medium inline-flex items-center gap-1.5"
+              >
+                <Download className="w-3.5 h-3.5" /> Download PDF
+              </a>
               <button
                 onClick={() => exportOrShare("pdf", true)}
-                className="min-h-10 px-3.5 rounded-xl bg-indigo-600 text-white text-xs font-medium inline-flex items-center gap-1.5"
+                className="min-h-10 px-3.5 rounded-xl border border-slate-300 dark:border-slate-700 text-xs font-medium inline-flex items-center gap-1.5"
               >
-                <Share2 className="w-3.5 h-3.5" /> Share / PDF
+                <Share2 className="w-3.5 h-3.5" /> Share
               </button>
-              <button
-                onClick={() => exportOrShare("docx", false)}
+              <a
+                href={`/api/resumes/export?tailoredId=${result.tailoredResume.id}&format=docx`}
+                download
                 className="min-h-10 px-3.5 rounded-xl border border-slate-300 dark:border-slate-700 text-xs font-medium inline-flex items-center gap-1.5"
               >
                 <Download className="w-3.5 h-3.5" /> DOCX
-              </button>
+              </a>
             </div>
           </div>
 

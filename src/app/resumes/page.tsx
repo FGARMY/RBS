@@ -244,12 +244,13 @@ export default function SavedResumesPage() {
                 >
                   <Eye className="w-3.5 h-3.5" /> View
                 </button>
-                <button
-                  onClick={() => exportOrShare("pdf", false, b.templateId)}
+                <a
+                  href={`/api/resumes/export?templateId=${encodeURIComponent(b.templateId)}&format=pdf`}
+                  download
                   className="min-h-10 rounded-xl bg-indigo-50 dark:bg-indigo-950/60 text-indigo-700 dark:text-indigo-300 text-xs font-medium inline-flex items-center justify-center gap-1"
                 >
                   <Download className="w-3.5 h-3.5" /> PDF
-                </button>
+                </a>
                 <button
                   onClick={() => exportOrShare("pdf", true, b.templateId)}
                   className="min-h-10 rounded-xl border border-slate-200 dark:border-slate-700 text-xs font-medium inline-flex items-center justify-center gap-1"
@@ -300,22 +301,29 @@ export default function SavedResumesPage() {
         <div className="lg:col-span-8 space-y-3">
           <div className="flex flex-wrap items-center justify-between gap-2">
             <span className="font-semibold text-sm">Live Scaled Preview</span>
-            <div className="flex gap-2">
+            <div className="flex flex-wrap gap-2">
+              <a
+                href={`/api/resumes/export?templateId=${encodeURIComponent(selectedTemplate)}&format=pdf`}
+                download
+                className="min-h-10 px-3.5 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white text-xs font-medium inline-flex items-center gap-1.5"
+              >
+                <Download className="w-3.5 h-3.5" /> Download PDF
+              </a>
               <button
                 onClick={() => exportOrShare("pdf", true)}
                 disabled={exporting}
-                className="min-h-10 px-3.5 rounded-xl bg-indigo-600 text-white text-xs font-medium inline-flex items-center gap-1.5"
+                className="min-h-10 px-3.5 rounded-xl border border-slate-300 dark:border-slate-700 text-xs font-medium inline-flex items-center gap-1.5"
               >
                 {exporting ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <Share2 className="w-3.5 h-3.5" />}
-                Share / PDF
+                Share
               </button>
-              <button
-                onClick={() => exportOrShare("docx", false)}
-                disabled={exporting}
+              <a
+                href={`/api/resumes/export?templateId=${encodeURIComponent(selectedTemplate)}&format=docx`}
+                download
                 className="min-h-10 px-3.5 rounded-xl border border-slate-300 dark:border-slate-700 text-xs font-medium inline-flex items-center gap-1.5"
               >
                 <Download className="w-3.5 h-3.5" /> DOCX
-              </button>
+              </a>
             </div>
           </div>
 
