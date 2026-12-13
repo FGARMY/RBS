@@ -164,9 +164,11 @@ function getCss(templateId: TemplateId): string {
   const base = `
     * { box-sizing: border-box; margin: 0; padding: 0; }
     @page { size: A4; margin: 0.45in 0.5in; }
-    body { color: #111827; font-size: 10pt; line-height: 1.38; background: #fff; }
+    body { color: #111827; font-size: 10pt; line-height: 1.42; background: #fff; }
     a { color: inherit; text-decoration: none; }
-    .page { max-width: 8.27in; margin: 0 auto; }
+    .page { max-width: 8.27in; margin: 0 auto; padding: 34px 40px; }
+    @media print { .page { padding: 0; max-width: 100%; } }
+    @media (max-width: 600px) { .page { padding: 18px 16px; } }
     header { margin-bottom: 10px; }
     h1 { font-size: 20pt; font-weight: 700; letter-spacing: -0.02em; }
     .headline { font-size: 10.5pt; color: #374151; margin-top: 2px; }
