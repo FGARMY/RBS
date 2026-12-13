@@ -14,7 +14,10 @@ if (dbUrl.startsWith("file:")) {
   }
 }
 
-const client = createClient({ url: dbUrl });
+const client = createClient({
+  url: dbUrl,
+  authToken: process.env.DATABASE_AUTH_TOKEN,
+});
 
 export const db = drizzle(client, { schema });
 export { schema };
