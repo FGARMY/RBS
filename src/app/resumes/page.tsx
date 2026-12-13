@@ -264,10 +264,10 @@ export default function SavedResumesPage() {
       )}
 
       {/* Template Picker (Horizontal Carousel on Phone, Sidebar on Desktop) + Scaled Preview */}
-      <section className="grid lg:grid-cols-12 gap-5">
-        <div className="lg:col-span-4 space-y-2">
+      <section className="grid grid-cols-1 lg:grid-cols-12 gap-5">
+        <div className="lg:col-span-4 min-w-0 space-y-2">
           <div className="font-semibold text-sm">7 Trending IT Formats</div>
-          <div className="flex lg:flex-col gap-2.5 overflow-x-auto lg:overflow-visible no-scrollbar pb-1 -mx-4 px-4 lg:mx-0 lg:px-0">
+          <div className="flex lg:flex-col gap-2.5 overflow-x-auto lg:overflow-visible no-scrollbar pb-1 max-w-full">
             {TEMPLATE_CATALOG.map((t) => (
               <button
                 key={t.id}
@@ -298,7 +298,7 @@ export default function SavedResumesPage() {
           </div>
         </div>
 
-        <div className="lg:col-span-8 space-y-3">
+        <div className="lg:col-span-8 min-w-0 space-y-3">
           <div className="flex flex-wrap items-center justify-between gap-2">
             <span className="font-semibold text-sm">Live Scaled Preview</span>
             <div className="flex flex-wrap gap-2">

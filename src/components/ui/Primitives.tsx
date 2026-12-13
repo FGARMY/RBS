@@ -280,12 +280,12 @@ export function ScaledResumePreview({
       {/* Scrollable Document Surface */}
       <div
         ref={containerRef}
-        className={`w-full overflow-auto p-3 sm:p-5 flex justify-center ${
+        className={`w-full overflow-auto p-2.5 sm:p-5 ${
           fullscreen ? "max-h-[calc(100vh-80px)]" : "max-h-[75vh]"
         }`}
       >
         {viewMode === "reader" ? (
-          <div className="w-full max-w-[794px] bg-white rounded-xl shadow-md overflow-hidden">
+          <div className="w-full max-w-[794px] mx-auto bg-white rounded-xl shadow-md overflow-hidden">
             <iframe
               ref={iframeRef}
               title={title}
@@ -297,7 +297,7 @@ export function ScaledResumePreview({
           </div>
         ) : (
           <div
-            className="bg-white rounded-lg shadow-lg overflow-hidden shrink-0"
+            className="mx-auto bg-white rounded-lg shadow-lg overflow-hidden"
             style={{ width: scaledWidth, height: scaledHeight }}
           >
             <iframe
