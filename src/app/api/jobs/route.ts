@@ -1,11 +1,13 @@
 import { NextResponse } from "next/server";
 import { db, schema } from "@/lib/db";
+import { ensureSeeded } from "@/lib/db/seed";
 import { computeQuickMatchScore, runJobDiscovery } from "@/lib/sources/discover";
 import { detectAtsType } from "@/lib/sources/connectors";
 import { getFullProfile } from "@/lib/profile";
 import { desc, eq } from "drizzle-orm";
 
 export async function GET() {
+  await ensureSeeded();
   const rows = await db
     .select()
     .from(schema.jobs)

@@ -1,8 +1,10 @@
 import { NextResponse } from "next/server";
 import { db, schema } from "@/lib/db";
+import { ensureSeeded } from "@/lib/db/seed";
 import { eq } from "drizzle-orm";
 
 export async function GET() {
+  await ensureSeeded();
   const searches = await db.select().from(schema.savedSearches);
   const companies = await db.select().from(schema.targetCompanies);
   return NextResponse.json({ searches, companies });

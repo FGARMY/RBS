@@ -103,6 +103,24 @@ export default function SettingsPage() {
     }
   }
 
+  async function importJsonSync(e: React.ChangeEvent<HTMLInputElement>) {
+    const file = e.target.files?.[0];
+    if (!file) return;
+    try {
+      const text = await file.text();
+      const res = await fetch("/api/settings/sync-json", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: text,
+      });
+      const json = await res.json();
+      if (!res.ok) throw new Error(json.error || "Sync failed");
+      toast.success(json.message || "Data synced!");
+    } catch (err) {
+      toast.error(err instanceof Error ? err.message : "JSON sync failed");
+    }
+  }
+
   return (
     <div className="space-y-6">
       <div>
@@ -261,20 +279,31 @@ export default function SettingsPage() {
 
         <section className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-2xl p-5 space-y-4">
           <div className="flex items-center gap-2 font-semibold">
-            <Database className="w-5 h-5 text-emerald-600" /> SQLite Backup & Restore
+            <Database className="w-5 h-5 text-emerald-600" /> Data Sync & Backup
           </div>
           <p className="text-xs text-slate-500 dark:text-slate-400">
-            Your entire profile, saved resumes, jobs, and tracker live in one local file (<code>data/rbs.db</code>).
+            Use <strong>Export / Import JSON</strong> to copy all your data between your PC and Vercel (Turso), or backup your local SQLite file.
           </p>
           <div className="flex flex-wrap gap-2">
             <a
-              href="/api/settings/backup"
-              className="min-h-11 px-4 rounded-xl bg-slate-900 dark:bg-slate-100 text-white dark:text-slate-900 text-sm font-medium inline-flex items-center gap-2"
+              href="/api/settings/sync-json"
+              download
+              className="min-h-11 px-4 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white text-sm font-medium inline-flex items-center gap-2"
             >
-              <Download className="w-4 h-4" /> Download Backup
+              <Download className="w-4 h-4" /> Export JSON
             </a>
-            <label className="min-h-11 px-4 rounded-xl border border-slate-300 dark:border-slate-700 text-sm font-medium inline-flex items-center gap-2 cursor-pointer hover:bg-slate-50 dark:hover:bg-slate-800">
-              <Upload className="w-4 h-4" /> Restore .db
+            <label className="min-h-11 px-4 rounded-xl border border-indigo-300 dark:border-indigo-700 text-indigo-700 dark:text-indigo-300 text-sm font-medium inline-flex items-center gap-2 cursor-pointer hover:bg-indigo-50 dark:hover:bg-indigo-950/40">
+              <Upload className="w-4 h-4" /> Import JSON
+              <input type="file" accept=".json" className="hidden" onChange={importJsonSync} />
+            </label>
+            <a
+              href="/api/settings/backup"
+              className="min-h-11 px-3.5 rounded-xl bg-slate-900 dark:bg-slate-100 text-white dark:text-slate-900 text-xs font-medium inline-flex items-center gap-1.5"
+            >
+              <Download className="w-3.5 h-3.5" /> Local .db
+            </a>
+            <label className="min-h-11 px-3.5 rounded-xl border border-slate-300 dark:border-slate-700 text-xs font-medium inline-flex items-center gap-1.5 cursor-pointer hover:bg-slate-50 dark:hover:bg-slate-800">
+              <Upload className="w-3.5 h-3.5" /> Restore .db
               <input type="file" accept=".db,.sqlite" className="hidden" onChange={restoreBackup} />
             </label>
           </div>

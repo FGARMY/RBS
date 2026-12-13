@@ -1,7 +1,207 @@
-import { db, schema } from "./index";
+import { db, rawClient, schema } from "./index";
 import { eq } from "drizzle-orm";
 
+let schemaInitialized = false;
+
+const DDL_STATEMENTS = [
+  `CREATE TABLE IF NOT EXISTS profiles (
+    id integer PRIMARY KEY AUTOINCREMENT NOT NULL,
+    full_name text DEFAULT '' NOT NULL,
+    email text DEFAULT '' NOT NULL,
+    phone text DEFAULT '' NOT NULL,
+    location text DEFAULT '' NOT NULL,
+    linkedin_url text DEFAULT '' NOT NULL,
+    github_url text DEFAULT '' NOT NULL,
+    portfolio_url text DEFAULT '' NOT NULL,
+    headline text DEFAULT '' NOT NULL,
+    summary text DEFAULT '' NOT NULL,
+    updated_at text DEFAULT '' NOT NULL
+  )`,
+  `CREATE TABLE IF NOT EXISTS experiences (
+    id integer PRIMARY KEY AUTOINCREMENT NOT NULL,
+    profile_id integer DEFAULT 1 NOT NULL,
+    company text NOT NULL,
+    title text NOT NULL,
+    location text DEFAULT '' NOT NULL,
+    start_date text DEFAULT '' NOT NULL,
+    end_date text DEFAULT '' NOT NULL,
+    is_current integer DEFAULT 0 NOT NULL,
+    sort_order integer DEFAULT 0 NOT NULL
+  )`,
+  `CREATE TABLE IF NOT EXISTS bullets (
+    id integer PRIMARY KEY AUTOINCREMENT NOT NULL,
+    experience_id integer NOT NULL REFERENCES experiences(id) ON DELETE CASCADE,
+    content text NOT NULL,
+    tags_json text DEFAULT '[]' NOT NULL,
+    metrics text DEFAULT '' NOT NULL,
+    sort_order integer DEFAULT 0 NOT NULL
+  )`,
+  `CREATE TABLE IF NOT EXISTS projects (
+    id integer PRIMARY KEY AUTOINCREMENT NOT NULL,
+    profile_id integer DEFAULT 1 NOT NULL,
+    name text NOT NULL,
+    role text DEFAULT '' NOT NULL,
+    tech_stack_json text DEFAULT '[]' NOT NULL,
+    live_url text DEFAULT '' NOT NULL,
+    github_url text DEFAULT '' NOT NULL,
+    description text DEFAULT '' NOT NULL,
+    bullets_json text DEFAULT '[]' NOT NULL,
+    sort_order integer DEFAULT 0 NOT NULL
+  )`,
+  `CREATE TABLE IF NOT EXISTS skills (
+    id integer PRIMARY KEY AUTOINCREMENT NOT NULL,
+    profile_id integer DEFAULT 1 NOT NULL,
+    name text NOT NULL,
+    category text DEFAULT 'Tools' NOT NULL,
+    level text DEFAULT 'Proficient' NOT NULL,
+    years integer DEFAULT 1 NOT NULL
+  )`,
+  `CREATE TABLE IF NOT EXISTS educations (
+    id integer PRIMARY KEY AUTOINCREMENT NOT NULL,
+    profile_id integer DEFAULT 1 NOT NULL,
+    institution text NOT NULL,
+    degree text NOT NULL,
+    field text DEFAULT '' NOT NULL,
+    start_date text DEFAULT '' NOT NULL,
+    end_date text DEFAULT '' NOT NULL,
+    gpa text DEFAULT '' NOT NULL,
+    sort_order integer DEFAULT 0 NOT NULL
+  )`,
+  `CREATE TABLE IF NOT EXISTS certifications (
+    id integer PRIMARY KEY AUTOINCREMENT NOT NULL,
+    profile_id integer DEFAULT 1 NOT NULL,
+    name text NOT NULL,
+    issuer text DEFAULT '' NOT NULL,
+    issue_date text DEFAULT '' NOT NULL,
+    expiry_date text DEFAULT '' NOT NULL,
+    credential_url text DEFAULT '' NOT NULL
+  )`,
+  `CREATE TABLE IF NOT EXISTS answer_bank (
+    id integer PRIMARY KEY AUTOINCREMENT NOT NULL,
+    profile_id integer DEFAULT 1 NOT NULL,
+    key text NOT NULL,
+    question_pattern text NOT NULL,
+    answer text NOT NULL,
+    category text DEFAULT 'general' NOT NULL,
+    updated_at text DEFAULT '' NOT NULL
+  )`,
+  `CREATE TABLE IF NOT EXISTS base_resumes (
+    id integer PRIMARY KEY AUTOINCREMENT NOT NULL,
+    profile_id integer DEFAULT 1 NOT NULL,
+    name text NOT NULL,
+    role_tag text NOT NULL,
+    template_id text DEFAULT 'jakes' NOT NULL,
+    headline text DEFAULT '' NOT NULL,
+    summary text DEFAULT '' NOT NULL,
+    selected_bullet_ids_json text DEFAULT '[]' NOT NULL,
+    selected_project_ids_json text DEFAULT '[]' NOT NULL,
+    skill_order_json text DEFAULT '[]' NOT NULL,
+    version integer DEFAULT 1 NOT NULL,
+    updated_at text DEFAULT '' NOT NULL
+  )`,
+  `CREATE TABLE IF NOT EXISTS base_resume_versions (
+    id integer PRIMARY KEY AUTOINCREMENT NOT NULL,
+    base_resume_id integer NOT NULL REFERENCES base_resumes(id) ON DELETE CASCADE,
+    version integer NOT NULL,
+    snapshot_json text NOT NULL,
+    note text DEFAULT '' NOT NULL,
+    created_at text NOT NULL
+  )`,
+  `CREATE TABLE IF NOT EXISTS jobs (
+    id integer PRIMARY KEY AUTOINCREMENT NOT NULL,
+    external_id text DEFAULT '' NOT NULL,
+    source text DEFAULT 'manual' NOT NULL,
+    company text NOT NULL,
+    title text NOT NULL,
+    location text DEFAULT '' NOT NULL,
+    remote_type text DEFAULT 'unknown' NOT NULL,
+    salary_text text DEFAULT '' NOT NULL,
+    url text DEFAULT '' NOT NULL,
+    apply_url text DEFAULT '' NOT NULL,
+    ats_type text DEFAULT 'unknown' NOT NULL,
+    description text NOT NULL,
+    parsed_jd_json text DEFAULT '{}' NOT NULL,
+    match_score integer DEFAULT 0 NOT NULL,
+    match_reason text DEFAULT '' NOT NULL,
+    status text DEFAULT 'found' NOT NULL,
+    discovered_at text NOT NULL
+  )`,
+  `CREATE TABLE IF NOT EXISTS tailored_resumes (
+    id integer PRIMARY KEY AUTOINCREMENT NOT NULL,
+    job_id integer REFERENCES jobs(id) ON DELETE SET NULL,
+    base_resume_id integer REFERENCES base_resumes(id) ON DELETE SET NULL,
+    template_id text DEFAULT 'jakes' NOT NULL,
+    title text NOT NULL,
+    summary text DEFAULT '' NOT NULL,
+    tailored_data_json text NOT NULL,
+    cover_letter text DEFAULT '' NOT NULL,
+    ats_score integer DEFAULT 0 NOT NULL,
+    matched_keywords_json text DEFAULT '[]' NOT NULL,
+    missing_keywords_json text DEFAULT '[]' NOT NULL,
+    fact_check_warnings_json text DEFAULT '[]' NOT NULL,
+    pdf_path text DEFAULT '' NOT NULL,
+    docx_path text DEFAULT '' NOT NULL,
+    created_at text NOT NULL
+  )`,
+  `CREATE TABLE IF NOT EXISTS applications (
+    id integer PRIMARY KEY AUTOINCREMENT NOT NULL,
+    job_id integer NOT NULL REFERENCES jobs(id) ON DELETE CASCADE,
+    tailored_resume_id integer REFERENCES tailored_resumes(id) ON DELETE SET NULL,
+    status text DEFAULT 'ready' NOT NULL,
+    mode text DEFAULT 'review' NOT NULL,
+    ats_type text DEFAULT 'unknown' NOT NULL,
+    answers_used_json text DEFAULT '{}' NOT NULL,
+    screenshot_path text DEFAULT '' NOT NULL,
+    error_message text DEFAULT '' NOT NULL,
+    applied_at text DEFAULT '' NOT NULL,
+    updated_at text NOT NULL
+  )`,
+  `CREATE TABLE IF NOT EXISTS saved_searches (
+    id integer PRIMARY KEY AUTOINCREMENT NOT NULL,
+    name text NOT NULL,
+    query text NOT NULL,
+    location text DEFAULT '' NOT NULL,
+    remote_only integer DEFAULT 0 NOT NULL,
+    role_tag text DEFAULT 'fullstack' NOT NULL,
+    sources_json text DEFAULT '["remotive","remoteok","arbeitnow"]' NOT NULL,
+    enabled integer DEFAULT 1 NOT NULL,
+    last_run_at text DEFAULT '' NOT NULL
+  )`,
+  `CREATE TABLE IF NOT EXISTS target_companies (
+    id integer PRIMARY KEY AUTOINCREMENT NOT NULL,
+    name text NOT NULL,
+    ats_type text NOT NULL,
+    board_token text NOT NULL,
+    enabled integer DEFAULT 1 NOT NULL
+  )`,
+  `CREATE TABLE IF NOT EXISTS task_queue (
+    id integer PRIMARY KEY AUTOINCREMENT NOT NULL,
+    type text NOT NULL,
+    payload_json text DEFAULT '{}' NOT NULL,
+    status text DEFAULT 'pending' NOT NULL,
+    attempts integer DEFAULT 0 NOT NULL,
+    last_error text DEFAULT '' NOT NULL,
+    run_after text NOT NULL,
+    created_at text NOT NULL,
+    updated_at text NOT NULL
+  )`,
+  `CREATE TABLE IF NOT EXISTS app_settings (
+    key text PRIMARY KEY NOT NULL,
+    value text NOT NULL
+  )`,
+];
+
+export async function ensureSchema() {
+  if (schemaInitialized) return;
+  for (const sql of DDL_STATEMENTS) {
+    await rawClient.execute(sql);
+  }
+  schemaInitialized = true;
+}
+
 export async function ensureSeeded() {
+  await ensureSchema();
+
   const existingProfile = await db
     .select()
     .from(schema.profiles)

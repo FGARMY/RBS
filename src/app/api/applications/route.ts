@@ -1,9 +1,11 @@
 import { NextResponse } from "next/server";
 import { db, schema } from "@/lib/db";
+import { ensureSeeded } from "@/lib/db/seed";
 import { runApplicationForJob } from "@/lib/ats/runner";
 import { desc, eq } from "drizzle-orm";
 
 export async function GET() {
+  await ensureSeeded();
   const apps = await db
     .select()
     .from(schema.applications)

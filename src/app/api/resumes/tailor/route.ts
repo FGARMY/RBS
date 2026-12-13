@@ -1,9 +1,11 @@
 import { NextResponse } from "next/server";
 import { db, schema } from "@/lib/db";
+import { ensureSeeded } from "@/lib/db/seed";
 import { generateTailoredResume } from "@/lib/ai/tailor";
 import { desc, eq } from "drizzle-orm";
 
 export async function GET() {
+  await ensureSeeded();
   const rows = await db
     .select()
     .from(schema.tailoredResumes)
