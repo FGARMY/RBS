@@ -4,6 +4,7 @@ import { useEffect, useState } from "react";
 import { toast } from "sonner";
 import { TEMPLATE_CATALOG } from "@/templates/catalog";
 import type { ResumeData, TemplateId } from "@/lib/types";
+import { shareOrDownloadBlob } from "@/lib/download";
 import {
   Plus,
   Download,
@@ -152,27 +153,24 @@ export default function SavedResumesPage() {
           filename,
         }),
       });
-      if (!res.ok) throw new Error("Export failed");
-      const blob = await res.blob();
-
-      if (share && typeof navigator !== "undefined" && navigator.share) {
-        const file = new File([blob], filename, { type: "application/pdf" });
-        if (navigator.canShare?.({ files: [file] })) {
-          await navigator.share({ files: [file], title: filename });
-          return;
-        }
+      if (!res.ok) {
+        const errJson = await res.json().catch(() => ({}));
+        throw new Error(errJson.error || `Export failed (${res.status})`);
       }
+      const blob = await res.blob();
+      const mime =
+        format === "pdf"
+          ? "application/pdf"
+          : "application/vnd.openxmlformats-officedocument.wordprocessingml.document";
 
-      const url = URL.createObjectURL(blob);
-      const a = document.createElement("a");
-      a.href = url;
-      a.download = filename;
-      a.click();
-      URL.revokeObjectURL(url);
-      toast.success(`Downloaded ${filename}`);
+      const outcome = await shareOrDownloadBlob(blob, filename, mime, share);
+      if (outcome === "downloaded") {
+        toast.success(`Downloaded ${filename}`);
+      } else if (outcome === "shared") {
+        toast.success("Shared successfully");
+      }
     } catch (e) {
-      if (e instanceof Error && e.name === "AbortError") return;
-      toast.error("Export failed");
+      toast.error(e instanceof Error ? e.message : "Export failed");
     } finally {
       setExporting(false);
     }

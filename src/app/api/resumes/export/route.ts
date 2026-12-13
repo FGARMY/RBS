@@ -16,6 +16,7 @@ export async function POST(req: Request) {
     const templateId: TemplateId = body.templateId || "jakes";
     const format = body.format || "html";
     const baseName = (body.filename || `${body.data.fullName || "Resume"}_Resume`)
+      .replace(/\.(pdf|docx|html)$/i, "")
       .replace(/[^a-zA-Z0-9._-]/g, "_");
 
     if (format === "html") {
