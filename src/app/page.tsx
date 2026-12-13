@@ -15,6 +15,7 @@ import {
   Clock,
 } from "lucide-react";
 import { Skeleton } from "@/components/ui/Primitives";
+import { DashboardChat } from "@/components/DashboardChat";
 
 interface BaseResumeRow {
   id: number;
@@ -51,7 +52,7 @@ export default function OverviewPage() {
     needsYou: 0,
   });
 
-  useEffect(() => {
+  function loadDashboard() {
     Promise.all([
       fetch("/api/profile").then((r) => r.json()),
       fetch("/api/resumes/base").then((r) => r.json()),
@@ -89,6 +90,10 @@ export default function OverviewPage() {
         });
       })
       .finally(() => setLoading(false));
+  }
+
+  useEffect(() => {
+    loadDashboard();
   }, []);
 
   const mostUsed = [...stats.baseResumes]
@@ -124,6 +129,9 @@ export default function OverviewPage() {
           Private resume builder, JD tailoring & ATS auto-apply.
         </p>
       </div>
+
+      {/* Dashboard AI Command Chat Box */}
+      <DashboardChat onActionComplete={loadDashboard} />
 
       {/* Complete Master Resume Banner */}
       <section className="bg-gradient-to-br from-indigo-600 to-violet-700 text-white rounded-2xl p-5 shadow-md space-y-4">
