@@ -1,4 +1,3 @@
-import "dotenv/config";
 import cron from "node-cron";
 import { runJobDiscovery } from "../src/lib/sources/discover";
 import { db, schema } from "../src/lib/db";

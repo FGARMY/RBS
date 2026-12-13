@@ -367,6 +367,281 @@ export default function ProfilePage() {
         ))}
       </section>
 
+      {/* Projects */}
+      <section className="bg-white border border-slate-200 rounded-xl p-5 space-y-4">
+        <div className="flex items-center justify-between">
+          <h2 className="font-semibold text-slate-900">Projects ({data.projects.length})</h2>
+          <button
+            onClick={() =>
+              setData({
+                ...data,
+                projects: [
+                  ...data.projects,
+                  {
+                    name: "",
+                    role: "",
+                    techStack: [],
+                    liveUrl: "",
+                    githubUrl: "",
+                    description: "",
+                    bullets: [""],
+                  },
+                ],
+              })
+            }
+            className="px-3 py-1.5 bg-slate-100 hover:bg-slate-200 rounded-lg text-xs font-medium inline-flex items-center gap-1"
+          >
+            <Plus className="w-3.5 h-3.5" /> Add Project
+          </button>
+        </div>
+
+        {data.projects.map((proj, pi) => (
+          <div key={pi} className="border border-slate-200 rounded-lg p-4 space-y-3">
+            <div className="grid md:grid-cols-4 gap-2">
+              <Input
+                label="Project Name"
+                value={proj.name}
+                onChange={(v) => {
+                  const next = [...data.projects];
+                  next[pi] = { ...proj, name: v };
+                  setData({ ...data, projects: next });
+                }}
+              />
+              <Input
+                label="Tech Stack (comma-separated)"
+                value={proj.techStack.join(", ")}
+                onChange={(v) => {
+                  const next = [...data.projects];
+                  next[pi] = {
+                    ...proj,
+                    techStack: v.split(",").map((s) => s.trim()).filter(Boolean),
+                  };
+                  setData({ ...data, projects: next });
+                }}
+              />
+              <Input
+                label="GitHub URL"
+                value={proj.githubUrl}
+                onChange={(v) => {
+                  const next = [...data.projects];
+                  next[pi] = { ...proj, githubUrl: v };
+                  setData({ ...data, projects: next });
+                }}
+              />
+              <div className="flex items-end justify-end">
+                <button
+                  onClick={() =>
+                    setData({
+                      ...data,
+                      projects: data.projects.filter((_, idx) => idx !== pi),
+                    })
+                  }
+                  className="p-2 text-red-600 hover:bg-red-50 rounded-lg"
+                >
+                  <Trash2 className="w-4 h-4" />
+                </button>
+              </div>
+            </div>
+            <div className="space-y-2">
+              {proj.bullets.map((b, bi) => (
+                <div key={bi} className="flex gap-2">
+                  <input
+                    className="flex-1 border border-slate-300 rounded-lg px-3 py-1.5 text-sm"
+                    value={b}
+                    placeholder="Project achievement bullet..."
+                    onChange={(e) => {
+                      const next = [...data.projects];
+                      const bullets = [...proj.bullets];
+                      bullets[bi] = e.target.value;
+                      next[pi] = { ...proj, bullets };
+                      setData({ ...data, projects: next });
+                    }}
+                  />
+                  <button
+                    onClick={() => {
+                      const next = [...data.projects];
+                      next[pi] = {
+                        ...proj,
+                        bullets: proj.bullets.filter((_, idx) => idx !== bi),
+                      };
+                      setData({ ...data, projects: next });
+                    }}
+                    className="px-2 text-slate-400 hover:text-red-600"
+                  >
+                    ×
+                  </button>
+                </div>
+              ))}
+              <button
+                onClick={() => {
+                  const next = [...data.projects];
+                  next[pi] = { ...proj, bullets: [...proj.bullets, ""] };
+                  setData({ ...data, projects: next });
+                }}
+                className="text-xs text-indigo-600 font-medium hover:underline"
+              >
+                + Add Bullet
+              </button>
+            </div>
+          </div>
+        ))}
+      </section>
+
+      {/* Certifications */}
+      <section className="bg-white border border-slate-200 rounded-xl p-5 space-y-4">
+        <div className="flex items-center justify-between">
+          <h2 className="font-semibold text-slate-900">Certifications ({data.certifications.length})</h2>
+          <button
+            onClick={() =>
+              setData({
+                ...data,
+                certifications: [
+                  ...data.certifications,
+                  { name: "", issuer: "", issueDate: "", expiryDate: "", credentialUrl: "" },
+                ],
+              })
+            }
+            className="px-3 py-1.5 bg-slate-100 hover:bg-slate-200 rounded-lg text-xs font-medium inline-flex items-center gap-1"
+          >
+            <Plus className="w-3.5 h-3.5" /> Add Certification
+          </button>
+        </div>
+
+        {data.certifications.map((cert, ci) => (
+          <div key={ci} className="grid md:grid-cols-12 gap-2 items-end border border-slate-100 p-3 rounded-lg">
+            <div className="md:col-span-5">
+              <Input
+                label="Certification Name"
+                value={cert.name}
+                onChange={(v) => {
+                  const next = [...data.certifications];
+                  next[ci] = { ...cert, name: v };
+                  setData({ ...data, certifications: next });
+                }}
+              />
+            </div>
+            <div className="md:col-span-3">
+              <Input
+                label="Issuer"
+                value={cert.issuer}
+                onChange={(v) => {
+                  const next = [...data.certifications];
+                  next[ci] = { ...cert, issuer: v };
+                  setData({ ...data, certifications: next });
+                }}
+              />
+            </div>
+            <div className="md:col-span-3">
+              <Input
+                label="Date"
+                value={cert.issueDate}
+                onChange={(v) => {
+                  const next = [...data.certifications];
+                  next[ci] = { ...cert, issueDate: v };
+                  setData({ ...data, certifications: next });
+                }}
+              />
+            </div>
+            <div className="md:col-span-1 flex justify-end">
+              <button
+                onClick={() =>
+                  setData({
+                    ...data,
+                    certifications: data.certifications.filter((_, idx) => idx !== ci),
+                  })
+                }
+                className="p-2 text-red-600 hover:bg-red-50 rounded-lg"
+              >
+                <Trash2 className="w-4 h-4" />
+              </button>
+            </div>
+          </div>
+        ))}
+      </section>
+
+      {/* Education */}
+      <section className="bg-white border border-slate-200 rounded-xl p-5 space-y-4">
+        <div className="flex items-center justify-between">
+          <h2 className="font-semibold text-slate-900">Education ({data.educations.length})</h2>
+          <button
+            onClick={() =>
+              setData({
+                ...data,
+                educations: [
+                  ...data.educations,
+                  { institution: "", degree: "", field: "", startDate: "", endDate: "", gpa: "" },
+                ],
+              })
+            }
+            className="px-3 py-1.5 bg-slate-100 hover:bg-slate-200 rounded-lg text-xs font-medium inline-flex items-center gap-1"
+          >
+            <Plus className="w-3.5 h-3.5" /> Add Education
+          </button>
+        </div>
+
+        {data.educations.map((ed, edi) => (
+          <div key={edi} className="grid md:grid-cols-12 gap-2 items-end border border-slate-100 p-3 rounded-lg">
+            <div className="md:col-span-4">
+              <Input
+                label="Institution"
+                value={ed.institution}
+                onChange={(v) => {
+                  const next = [...data.educations];
+                  next[edi] = { ...ed, institution: v };
+                  setData({ ...data, educations: next });
+                }}
+              />
+            </div>
+            <div className="md:col-span-2">
+              <Input
+                label="Degree"
+                value={ed.degree}
+                onChange={(v) => {
+                  const next = [...data.educations];
+                  next[edi] = { ...ed, degree: v };
+                  setData({ ...data, educations: next });
+                }}
+              />
+            </div>
+            <div className="md:col-span-3">
+              <Input
+                label="Field"
+                value={ed.field}
+                onChange={(v) => {
+                  const next = [...data.educations];
+                  next[edi] = { ...ed, field: v };
+                  setData({ ...data, educations: next });
+                }}
+              />
+            </div>
+            <div className="md:col-span-2">
+              <Input
+                label="GPA / End Date"
+                value={ed.gpa ? `${ed.gpa} (${ed.endDate})` : ed.endDate}
+                onChange={(v) => {
+                  const next = [...data.educations];
+                  next[edi] = { ...ed, endDate: v, gpa: "" };
+                  setData({ ...data, educations: next });
+                }}
+              />
+            </div>
+            <div className="md:col-span-1 flex justify-end">
+              <button
+                onClick={() =>
+                  setData({
+                    ...data,
+                    educations: data.educations.filter((_, idx) => idx !== edi),
+                  })
+                }
+                className="p-2 text-red-600 hover:bg-red-50 rounded-lg"
+              >
+                <Trash2 className="w-4 h-4" />
+              </button>
+            </div>
+          </div>
+        ))}
+      </section>
+
       {/* Application Answer Bank */}
       <section className="bg-white border border-slate-200 rounded-xl p-5 space-y-4">
         <div className="flex items-center justify-between">
