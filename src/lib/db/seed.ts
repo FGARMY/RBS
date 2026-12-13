@@ -97,6 +97,8 @@ const DDL_STATEMENTS = [
     selected_project_ids_json text DEFAULT '[]' NOT NULL,
     skill_order_json text DEFAULT '[]' NOT NULL,
     version integer DEFAULT 1 NOT NULL,
+    use_count integer DEFAULT 0 NOT NULL,
+    last_used_at text DEFAULT '' NOT NULL,
     updated_at text DEFAULT '' NOT NULL
   )`,
   `CREATE TABLE IF NOT EXISTS base_resume_versions (
@@ -195,6 +197,17 @@ export async function ensureSchema() {
   if (schemaInitialized) return;
   for (const sql of DDL_STATEMENTS) {
     await rawClient.execute(sql);
+  }
+  // Safe additive migrations for existing SQLite / Turso databases
+  for (const alter of [
+    `ALTER TABLE base_resumes ADD COLUMN use_count integer DEFAULT 0 NOT NULL`,
+    `ALTER TABLE base_resumes ADD COLUMN last_used_at text DEFAULT '' NOT NULL`,
+  ]) {
+    try {
+      await rawClient.execute(alter);
+    } catch {
+      // Column already exists
+    }
   }
   schemaInitialized = true;
 }

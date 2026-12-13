@@ -103,6 +103,8 @@ export const baseResumes = sqliteTable("base_resumes", {
   selectedProjectIdsJson: text("selected_project_ids_json").notNull().default("[]"),
   skillOrderJson: text("skill_order_json").notNull().default("[]"),
   version: integer("version").notNull().default(1),
+  useCount: integer("use_count").notNull().default(0),
+  lastUsedAt: text("last_used_at").notNull().default(""),
   updatedAt: text("updated_at").notNull().default(""),
 });
 

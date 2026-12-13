@@ -5,7 +5,7 @@ import { renderResumePdfBuffer } from "@/templates/exportPdf";
 import { renderResumeDocxBuffer } from "@/templates/exportDocx";
 import { getFullProfile } from "@/lib/profile";
 import { db, schema } from "@/lib/db";
-import { eq } from "drizzle-orm";
+import { eq, sql } from "drizzle-orm";
 
 async function buildExportResponse(
   data: ResumeData,
@@ -55,7 +55,19 @@ export async function GET(req: Request) {
     const { searchParams } = new URL(req.url);
     const format = (searchParams.get("format") || "pdf") as "html" | "pdf" | "docx";
     const tailoredId = searchParams.get("tailoredId");
+    const baseId = searchParams.get("baseId");
     const templateParam = searchParams.get("templateId") as TemplateId | null;
+
+    if (baseId) {
+      await db
+        .update(schema.baseResumes)
+        .set({
+          useCount: sql`${schema.baseResumes.useCount} + 1`,
+          lastUsedAt: new Date().toISOString(),
+        })
+        .where(eq(schema.baseResumes.id, Number(baseId)))
+        .catch(() => {});
+    }
 
     if (tailoredId) {
       const [row] = await db

@@ -245,7 +245,7 @@ export default function SavedResumesPage() {
                   <Eye className="w-3.5 h-3.5" /> View
                 </button>
                 <a
-                  href={`/api/resumes/export?templateId=${encodeURIComponent(b.templateId)}&format=pdf`}
+                  href={`/api/resumes/export?templateId=${encodeURIComponent(b.templateId)}&baseId=${b.id}&format=pdf`}
                   download
                   className="min-h-10 rounded-xl bg-indigo-50 dark:bg-indigo-950/60 text-indigo-700 dark:text-indigo-300 text-xs font-medium inline-flex items-center justify-center gap-1"
                 >

@@ -8,7 +8,7 @@ import {
 import { computeAtsScore, validateFactLock } from "./factLock";
 import { defaultTemplateForRole } from "@/templates/catalog";
 import type { ParsedJD, ResumeData, TemplateId } from "../types";
-import { eq } from "drizzle-orm";
+import { eq, sql } from "drizzle-orm";
 
 export interface TailorOptions {
   jdText: string;
@@ -178,6 +178,17 @@ export async function generateTailoredResume(opts: TailorOptions) {
       createdAt: now,
     })
     .returning();
+
+  if (chosenBase) {
+    await db
+      .update(schema.baseResumes)
+      .set({
+        useCount: sql`${schema.baseResumes.useCount} + 1`,
+        lastUsedAt: now,
+      })
+      .where(eq(schema.baseResumes.id, chosenBase.id))
+      .catch(() => {});
+  }
 
   if (opts.jobId) {
     await db
