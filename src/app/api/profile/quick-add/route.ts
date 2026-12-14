@@ -1,5 +1,5 @@
 import { NextResponse } from "next/server";
-import { GoogleGenAI } from "@google/genai";
+import { generateContentWithRetry, extractJson } from "@/lib/ai/gemini";
 
 export async function POST(req: Request) {
   try {
@@ -7,12 +7,6 @@ export async function POST(req: Request) {
     if (!text?.trim()) {
       return NextResponse.json({ error: "Describe what you want to add" }, { status: 400 });
     }
-    const apiKey = process.env.GEMINI_API_KEY;
-    if (!apiKey) {
-      return NextResponse.json({ error: "GEMINI_API_KEY not configured" }, { status: 400 });
-    }
-    const ai = new GoogleGenAI({ apiKey });
-    const model = process.env.GEMINI_MODEL || "gemini-3.5-flash-lite";
 
     const prompt = `Convert this natural-language resume update into structured JSON.
 Return ONLY valid JSON with any subset of these optional arrays:
@@ -27,17 +21,8 @@ Only include fields mentioned by the user. Do not invent facts.
 User note:
 ${text}`;
 
-    const response = await ai.models.generateContent({
-      model,
-      contents: prompt,
-      config: { responseMimeType: "application/json" },
-    });
-
-    const cleaned = (response.text || "{}")
-      .replace(/^```(?:json)?\s*/i, "")
-      .replace(/\s*```$/i, "")
-      .trim();
-    const parsed = JSON.parse(cleaned);
+    const response = await generateContentWithRetry(prompt, { json: true });
+    const parsed = extractJson(response.text || "{}");
     return NextResponse.json({ parsed });
   } catch (err) {
     return NextResponse.json(

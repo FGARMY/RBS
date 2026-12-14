@@ -1,5 +1,5 @@
 import { NextResponse } from "next/server";
-import { GoogleGenAI } from "@google/genai";
+import { generateContentWithRetry } from "@/lib/ai/gemini";
 
 export async function GET() {
   return NextResponse.json({
@@ -9,30 +9,18 @@ export async function GET() {
 }
 
 export async function POST() {
-  const apiKey = process.env.GEMINI_API_KEY;
-  const model = process.env.GEMINI_MODEL || "gemini-3.5-flash-lite";
-  if (!apiKey) {
-    return NextResponse.json(
-      { ok: false, error: "GEMINI_API_KEY is not set in .env" },
-      { status: 400 }
-    );
-  }
   try {
-    const ai = new GoogleGenAI({ apiKey });
-    const res = await ai.models.generateContent({
-      model,
-      contents: "Reply with just the word OK.",
-    });
+    const res = await generateContentWithRetry("Reply with just the word OK.");
     return NextResponse.json({
       ok: true,
-      model,
-      reply: (res.text || "").trim(),
+      model: res.modelUsed,
+      reply: res.text.trim(),
     });
   } catch (err) {
     return NextResponse.json(
       {
         ok: false,
-        model,
+        model: process.env.GEMINI_MODEL || "gemini-3.5-flash-lite",
         error: err instanceof Error ? err.message : "Gemini request failed",
       },
       { status: 500 }

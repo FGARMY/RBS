@@ -1,8 +1,8 @@
 import { NextResponse } from "next/server";
-import { GoogleGenAI } from "@google/genai";
 import { db, schema } from "@/lib/db";
 import { ensureSeeded } from "@/lib/db/seed";
 import { getFullProfile, saveFullProfile } from "@/lib/profile";
+import { generateContentWithRetry, extractJson } from "@/lib/ai/gemini";
 import { generateTailoredResume } from "@/lib/ai/tailor";
 import { runJobDiscovery } from "@/lib/sources/discover";
 import { defaultTemplateForRole } from "@/templates/catalog";
@@ -12,25 +12,6 @@ interface ActionLink {
   label: string;
   href: string;
   download?: boolean;
-}
-
-function getAI() {
-  const apiKey = process.env.GEMINI_API_KEY;
-  if (!apiKey) {
-    throw new Error("GEMINI_API_KEY is not configured.");
-  }
-  return {
-    ai: new GoogleGenAI({ apiKey }),
-    model: process.env.GEMINI_MODEL || "gemini-3.5-flash-lite",
-  };
-}
-
-function cleanJson<T>(text: string): T {
-  const cleaned = (text || "{}")
-    .replace(/^```(?:json)?\s*/i, "")
-    .replace(/\s*```$/i, "")
-    .trim();
-  return JSON.parse(cleaned) as T;
 }
 
 export async function POST(req: Request) {
@@ -45,8 +26,6 @@ export async function POST(req: Request) {
     const baseResumes = await db.select().from(schema.baseResumes);
     const jobs = await db.select().from(schema.jobs);
     const apps = await db.select().from(schema.applications);
-
-    const { ai, model } = getAI();
 
     const routerPrompt = `You are the built-in action assistant for RBS Studio (a personal Resume Builder & Job Auto-Apply app for ${profile.fullName || "the user"}).
 Decide which ONE action to execute based on the user's message and return ONLY valid JSON:
@@ -91,13 +70,9 @@ Return JSON:
 User message:
 ${message}`;
 
-    const planRes = await ai.models.generateContent({
-      model,
-      contents: routerPrompt,
-      config: { responseMimeType: "application/json" },
-    });
+    const planRes = await generateContentWithRetry(routerPrompt, { json: true });
 
-    const plan = cleanJson<{
+    const plan = extractJson<{
       action: string;
       params?: Record<string, unknown>;
       reply?: string;

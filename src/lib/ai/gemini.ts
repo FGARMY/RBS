@@ -11,11 +11,68 @@ function getClient(): GoogleGenAI {
   return new GoogleGenAI({ apiKey });
 }
 
-function getModel(): string {
-  return process.env.GEMINI_MODEL || "gemini-3.5-flash-lite";
+function getModelCandidates(): string[] {
+  const primary = process.env.GEMINI_MODEL || "gemini-3.5-flash-lite";
+  const fallbacks = [
+    primary,
+    "gemini-3.5-flash",
+    "gemini-2.5-flash-lite",
+    "gemini-2.0-flash-lite",
+  ];
+  return Array.from(new Set(fallbacks));
 }
 
-function extractJson<T>(text: string): T {
+function isTransientError(err: unknown): boolean {
+  const msg = err instanceof Error ? err.message : String(err);
+  return /503|429|UNAVAILABLE|high demand|overloaded|RESOURCE_EXHAUSTED|temporarily/i.test(
+    msg
+  );
+}
+
+function isNotFoundError(err: unknown): boolean {
+  const msg = err instanceof Error ? err.message : String(err);
+  return /404|NOT_FOUND|no longer available/i.test(msg);
+}
+
+export async function generateContentWithRetry(
+  prompt: string,
+  options?: { json?: boolean }
+): Promise<{ text: string; modelUsed: string }> {
+  const ai = getClient();
+  const models = getModelCandidates();
+  let lastError: unknown;
+
+  for (const model of models) {
+    for (let attempt = 1; attempt <= 3; attempt++) {
+      try {
+        const response = await ai.models.generateContent({
+          model,
+          contents: prompt,
+          config: options?.json ? { responseMimeType: "application/json" } : undefined,
+        });
+        return { text: response.text || "", modelUsed: model };
+      } catch (err) {
+        lastError = err;
+        if (isNotFoundError(err)) break;
+        if (isTransientError(err) && attempt < 3) {
+          await new Promise((r) => setTimeout(r, attempt * 1200));
+          continue;
+        }
+        if (isTransientError(err)) break;
+        throw err;
+      }
+    }
+  }
+
+  if (isTransientError(lastError)) {
+    throw new Error(
+      "Gemini is temporarily busy (503 high demand). Retried across fallback models — please try again in a few seconds."
+    );
+  }
+  throw lastError instanceof Error ? lastError : new Error("Gemini request failed");
+}
+
+export function extractJson<T>(text: string): T {
   const cleaned = text
     .replace(/^```(?:json)?\s*/i, "")
     .replace(/\s*```$/i, "")
@@ -24,7 +81,6 @@ function extractJson<T>(text: string): T {
 }
 
 export async function parseResumeText(rawText: string): Promise<ResumeData> {
-  const ai = getClient();
   const prompt = `Extract the candidate's resume into clean structured JSON matching this exact TypeScript shape:
 {
   "fullName": string,
@@ -67,17 +123,12 @@ Return ONLY valid JSON. Do not invent any facts.
 Resume text:
 ${rawText}`;
 
-  const response = await ai.models.generateContent({
-    model: getModel(),
-    contents: prompt,
-    config: { responseMimeType: "application/json" },
-  });
+  const response = await generateContentWithRetry(prompt, { json: true });
 
   return extractJson<ResumeData>(response.text || "{}");
 }
 
 export async function parseJobDescription(jdText: string): Promise<ParsedJD> {
-  const ai = getClient();
   const prompt = `Analyze this job description and return ONLY valid JSON:
 {
   "roleTitle": string,
@@ -93,11 +144,7 @@ Keep skill and keyword names exact as written in the JD (e.g., "Kubernetes", "Te
 Job Description:
 ${jdText.slice(0, 12000)}`;
 
-  const response = await ai.models.generateContent({
-    model: getModel(),
-    contents: prompt,
-    config: { responseMimeType: "application/json" },
-  });
+  const response = await generateContentWithRetry(prompt, { json: true });
 
   return extractJson<ParsedJD>(response.text || "{}");
 }
@@ -107,7 +154,6 @@ export async function rewriteBulletsForJD(
   parsedJd: ParsedJD
 ): Promise<{ sourceBulletId: number; rewritten: string }[]> {
   if (sourceBullets.length === 0) return [];
-  const ai = getClient();
   const prompt = `Rewrite these resume bullets to align with the target job description using Google XYZ style ("Accomplished X, measured by Y, by doing Z") where possible.
 STRICT RULES:
 1. NEVER invent numbers, percentages, metrics, tools, or achievements not in the original bullet.
@@ -124,11 +170,7 @@ ${JSON.stringify(sourceBullets)}
 
 Return ONLY a JSON array of objects: [{ "sourceBulletId": number, "rewritten": string }]`;
 
-  const response = await ai.models.generateContent({
-    model: getModel(),
-    contents: prompt,
-    config: { responseMimeType: "application/json" },
-  });
+  const response = await generateContentWithRetry(prompt, { json: true });
 
   return extractJson<{ sourceBulletId: number; rewritten: string }[]>(
     response.text || "[]"
@@ -140,7 +182,6 @@ export async function generateTailoredSummaryAndCoverLetter(
   parsedJd: ParsedJD,
   company: string
 ): Promise<{ summary: string; coverLetter: string }> {
-  const ai = getClient();
   const prompt = `Write a tailored 2-3 sentence resume summary and a concise 3-paragraph cover letter for ${company || "this company"} (${parsedJd.roleTitle}).
 STRICT RULE: Use ONLY facts, skills, companies, and projects present in the candidate profile below. Do NOT fabricate any experience or metric.
 
@@ -157,11 +198,7 @@ Responsibilities: ${parsedJd.responsibilities.slice(0, 5).join("; ")}
 
 Return ONLY valid JSON: { "summary": string, "coverLetter": string }`;
 
-  const response = await ai.models.generateContent({
-    model: getModel(),
-    contents: prompt,
-    config: { responseMimeType: "application/json" },
-  });
+  const response = await generateContentWithRetry(prompt, { json: true });
 
   return extractJson<{ summary: string; coverLetter: string }>(
     response.text || '{"summary":"","coverLetter":""}'
@@ -173,7 +210,6 @@ export async function scoreJobMatchWithAI(
   summary: string,
   parsedJd: ParsedJD
 ): Promise<{ score: number; reason: string }> {
-  const ai = getClient();
   const prompt = `Score how well this candidate matches the job (0-100) and give a 1-sentence reason.
 Candidate skills: ${skills.join(", ")}
 Candidate summary: ${summary}
@@ -183,11 +219,7 @@ Nice-to-have: ${parsedJd.niceToHaveSkills.join(", ")}
 
 Return ONLY valid JSON: { "score": number, "reason": string }`;
 
-  const response = await ai.models.generateContent({
-    model: getModel(),
-    contents: prompt,
-    config: { responseMimeType: "application/json" },
-  });
+  const response = await generateContentWithRetry(prompt, { json: true });
 
   return extractJson<{ score: number; reason: string }>(
     response.text || '{"score":50,"reason":"Evaluated"}'
@@ -210,7 +242,6 @@ export async function answerScreeningQuestion(
   }
 
   // 2. Fallback to Gemini using profile facts
-  const ai = getClient();
   const prompt = `Answer this job application form question using ONLY the candidate's facts below.
 If the question asks for sensitive personal data not present (e.g. exact SSN, DOB, or unknown salary) or requires subjective essay you cannot verify, set confidence to "low".
 
@@ -225,11 +256,7 @@ Answer Bank: ${bank.filter((b) => b.answer).map((b) => `${b.key}: ${b.answer}`).
 
 Return ONLY valid JSON: { "answer": string, "confidence": "high"|"medium"|"low" }`;
 
-  const response = await ai.models.generateContent({
-    model: getModel(),
-    contents: prompt,
-    config: { responseMimeType: "application/json" },
-  });
+  const response = await generateContentWithRetry(prompt, { json: true });
 
   const parsed = extractJson<{ answer: string; confidence: "high" | "medium" | "low" }>(
     response.text || '{"answer":"","confidence":"low"}'

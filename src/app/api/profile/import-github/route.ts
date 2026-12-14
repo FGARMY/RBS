@@ -1,5 +1,5 @@
 import { NextResponse } from "next/server";
-import { GoogleGenAI } from "@google/genai";
+import { generateContentWithRetry, extractJson } from "@/lib/ai/gemini";
 import { getFullProfile } from "@/lib/profile";
 
 interface GitHubRepo {
@@ -112,17 +112,6 @@ export async function POST(req: Request) {
       }))
     );
 
-    const apiKey = process.env.GEMINI_API_KEY;
-    if (!apiKey) {
-      return NextResponse.json(
-        { error: "GEMINI_API_KEY is not configured" },
-        { status: 400 }
-      );
-    }
-
-    const ai = new GoogleGenAI({ apiKey });
-    const model = process.env.GEMINI_MODEL || "gemini-3.5-flash-lite";
-
     const existingSkillNames = profile.skills.map((s) => s.name);
 
     const prompt = `Turn these GitHub repositories into polished, ATS-ready resume projects and extract any NEW technical skills not already listed in existingSkills.
@@ -153,17 +142,8 @@ existingSkills: ${JSON.stringify(existingSkillNames)}
 Repositories:
 ${JSON.stringify(enriched)}`;
 
-    const response = await ai.models.generateContent({
-      model,
-      contents: prompt,
-      config: { responseMimeType: "application/json" },
-    });
-
-    const cleaned = (response.text || "{}")
-      .replace(/^```(?:json)?\s*/i, "")
-      .replace(/\s*```$/i, "")
-      .trim();
-    const parsed = JSON.parse(cleaned) as {
+    const response = await generateContentWithRetry(prompt, { json: true });
+    const parsed = extractJson<{
       projects?: Array<{
         name: string;
         role: string;
@@ -174,7 +154,7 @@ ${JSON.stringify(enriched)}`;
         bullets: string[];
       }>;
       skills?: Array<{ name: string; category: string; level: string; years: number }>;
-    };
+    }>(response.text || "{}");
 
     return NextResponse.json({
       projects: parsed.projects || [],
