@@ -4,6 +4,7 @@ import { renderResumeHtml } from "../../templates/renderHtml";
 import { TEMPLATE_CATALOG } from "../../templates/catalog";
 import { detectAtsType } from "../sources/connectors";
 import { computeQuickMatchScore } from "../sources/discover";
+import { selectTopFallbackItems } from "../ai/tailor";
 import type { ResumeData } from "../types";
 
 const sampleResume: ResumeData = {
@@ -167,5 +168,43 @@ describe("Job Sources & Matching", () => {
       "devops"
     );
     expect(m.score).toBeGreaterThan(70);
+  });
+});
+
+describe("Selective JD Tailoring", () => {
+  it("caps projects to top 4 and skills to top 12 relevant to the JD", () => {
+    const bloatedProfile: ResumeData = {
+      ...sampleResume,
+      projects: Array.from({ length: 10 }, (_, i) => ({
+        name: i === 7 ? "React CRM Dashboard" : `Unrelated Project ${i}`,
+        role: "Dev",
+        techStack: i === 7 ? ["React", "Next.js", "TypeScript"] : ["COBOL"],
+        liveUrl: "",
+        githubUrl: "",
+        description: i === 7 ? "Full stack React Next.js CRM" : "Legacy tool",
+        bullets: [],
+      })),
+      skills: Array.from({ length: 20 }, (_, i) => ({
+        name: i === 15 ? "Next.js" : `Skill-${i}`,
+        category: "Tools",
+        level: "Proficient",
+        years: 1,
+      })),
+    };
+
+    const selected = selectTopFallbackItems(bloatedProfile, {
+      roleTitle: "Full Stack Developer",
+      seniority: "Mid",
+      roleCategory: "fullstack",
+      mustHaveSkills: ["React", "Next.js", "TypeScript"],
+      niceToHaveSkills: [],
+      keywords: ["CRM"],
+      responsibilities: [],
+    });
+
+    expect(selected.projects.length).toBeLessThanOrEqual(4);
+    expect(selected.projects[0].name).toBe("React CRM Dashboard");
+    expect(selected.skills.length).toBeLessThanOrEqual(12);
+    expect(selected.skills[0].name).toBe("Next.js");
   });
 });

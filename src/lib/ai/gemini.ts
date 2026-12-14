@@ -149,6 +149,77 @@ ${jdText.slice(0, 12000)}`;
   return extractJson<ParsedJD>(response.text || "{}");
 }
 
+export interface SelectedResumeItems {
+  headline: string;
+  selectedExperienceIds: number[];
+  selectedBulletIds: number[];
+  selectedProjectIds: number[];
+  selectedSkillIds: number[];
+  selectedCertificationIds: number[];
+  selectionReason: string;
+}
+
+export async function selectRelevantItemsForJD(
+  profile: ResumeData,
+  parsedJd: ParsedJD
+): Promise<SelectedResumeItems> {
+  const prompt = `You are a senior technical recruiter tailoring a 1-page resume for a specific job description.
+Select ONLY the most relevant experiences, bullets, projects, skills, and certifications for this exact job role. Drop unrelated items so the resume is laser-focused and NOT a generic dump of everything.
+
+STRICT LIMITS:
+- selectedExperienceIds: 2 to 4 most relevant roles (drop roles unrelated to this JD)
+- selectedBulletIds: 6 to 10 strongest bullets belonging to those selected roles
+- selectedProjectIds: 3 to 4 most relevant projects ONLY (NEVER select all projects)
+- selectedSkillIds: 8 to 14 most relevant skills ONLY (drop unrelated skills, e.g. drop Office 365/Desktop Support for a Full Stack or DevOps JD)
+- selectedCertificationIds: 1 to 4 relevant certifications
+- headline: crisp 1-line tailored headline matching the target role
+
+Target JD:
+Role: ${parsedJd.roleTitle} (${parsedJd.seniority}, category: ${parsedJd.roleCategory})
+Must-have skills: ${parsedJd.mustHaveSkills.join(", ")}
+Nice-to-have skills: ${parsedJd.niceToHaveSkills.join(", ")}
+Keywords: ${parsedJd.keywords.join(", ")}
+Responsibilities: ${parsedJd.responsibilities.slice(0, 6).join("; ")}
+
+Candidate Master Profile:
+Experiences: ${JSON.stringify(
+    profile.experiences.map((e) => ({
+      id: e.id,
+      title: e.title,
+      company: e.company,
+      bullets: e.bullets.map((b) => ({ id: b.id, content: b.content, tags: b.tags })),
+    }))
+  )}
+Projects: ${JSON.stringify(
+    profile.projects.map((p) => ({
+      id: p.id,
+      name: p.name,
+      techStack: p.techStack,
+      description: p.description,
+    }))
+  )}
+Skills: ${JSON.stringify(
+    profile.skills.map((s) => ({ id: s.id, name: s.name, category: s.category }))
+  )}
+Certifications: ${JSON.stringify(
+    profile.certifications.map((c) => ({ id: c.id, name: c.name, issuer: c.issuer }))
+  )}
+
+Return ONLY valid JSON:
+{
+  "headline": string,
+  "selectedExperienceIds": number[],
+  "selectedBulletIds": number[],
+  "selectedProjectIds": number[],
+  "selectedSkillIds": number[],
+  "selectedCertificationIds": number[],
+  "selectionReason": string
+}`;
+
+  const response = await generateContentWithRetry(prompt, { json: true });
+  return extractJson<SelectedResumeItems>(response.text || "{}");
+}
+
 export async function rewriteBulletsForJD(
   sourceBullets: { id: number; content: string; tags: string[] }[],
   parsedJd: ParsedJD

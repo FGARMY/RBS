@@ -1,12 +1,13 @@
 import { db, schema } from "../db";
-import { getFullProfile, safeParseArray } from "../profile";
+import { getFullProfile } from "../profile";
 import {
   parseJobDescription,
+  selectRelevantItemsForJD,
   rewriteBulletsForJD,
   generateTailoredSummaryAndCoverLetter,
 } from "./gemini";
 import { computeAtsScore, validateFactLock } from "./factLock";
-import { defaultTemplateForRole } from "@/templates/catalog";
+import { defaultTemplateForRole } from "../../templates/catalog";
 import type { ParsedJD, ResumeData, TemplateId } from "../types";
 import { eq, sql } from "drizzle-orm";
 
@@ -18,6 +19,71 @@ export interface TailorOptions {
   templateId?: TemplateId;
   jobId?: number | null;
   parsedJd?: ParsedJD;
+}
+
+/**
+ * Deterministic relevance scorer used as a fallback and guardrail
+ * so tailored resumes NEVER dump the full master profile.
+ */
+export function selectTopFallbackItems(profile: ResumeData, parsedJd: ParsedJD) {
+  const must = parsedJd.mustHaveSkills.map((s) => s.toLowerCase());
+  const nice = [...parsedJd.niceToHaveSkills, ...parsedJd.keywords].map((s) =>
+    s.toLowerCase()
+  );
+  const roleWords = `${parsedJd.roleTitle} ${parsedJd.roleCategory}`
+    .toLowerCase()
+    .split(/[^a-z0-9+#.]+/)
+    .filter((w) => w.length > 2);
+
+  const scoreText = (text: string) => {
+    const low = text.toLowerCase();
+    let s = 0;
+    for (const m of must) if (low.includes(m)) s += 4;
+    for (const n of nice) if (low.includes(n)) s += 2;
+    for (const w of roleWords) if (low.includes(w)) s += 1;
+    return s;
+  };
+
+  const rankedProjects = [...profile.projects]
+    .map((p) => ({
+      p,
+      score: scoreText(`${p.name} ${p.role} ${p.techStack.join(" ")} ${p.description} ${p.bullets.join(" ")}`),
+    }))
+    .sort((a, b) => b.score - a.score)
+    .slice(0, 4)
+    .map((x) => x.p);
+
+  const rankedSkills = [...profile.skills]
+    .map((sk) => ({
+      sk,
+      score: scoreText(`${sk.name} ${sk.category}`),
+    }))
+    .sort((a, b) => b.score - a.score)
+    .slice(0, 12)
+    .map((x) => x.sk);
+
+  const rankedExps = [...profile.experiences]
+    .map((e) => ({
+      e,
+      score: scoreText(
+        `${e.title} ${e.company} ${e.bullets.map((b) => `${b.content} ${b.tags.join(" ")}`).join(" ")}`
+      ),
+    }))
+    .sort((a, b) => b.score - a.score)
+    .slice(0, 4)
+    .map((x) => ({
+      ...x.e,
+      bullets: [...x.e.bullets]
+        .sort((a, b) => scoreText(`${b.content} ${b.tags.join(" ")}`) - scoreText(`${a.content} ${a.tags.join(" ")}`))
+        .slice(0, 3),
+    }));
+
+  return {
+    experiences: rankedExps,
+    projects: rankedProjects,
+    skills: rankedSkills,
+    certifications: profile.certifications.slice(0, 4),
+  };
 }
 
 export async function generateTailoredResume(opts: TailorOptions) {
@@ -43,107 +109,107 @@ export async function generateTailoredResume(opts: TailorOptions) {
     (chosenBase?.templateId as TemplateId) ||
     defaultTemplateForRole(parsedJd.roleCategory);
 
-  const selectedBulletIds = chosenBase
-    ? new Set(
-        safeParseArray(chosenBase.selectedBulletIdsJson).map((x) => Number(x))
-      )
-    : null;
-  const selectedProjectIds = chosenBase
-    ? new Set(
-        safeParseArray(chosenBase.selectedProjectIdsJson).map((x) => Number(x))
-      )
-    : null;
+  // Step 1: Let Gemini pick ONLY the most relevant projects, skills, experiences & bullets for this JD
+  let selectedExperiences = master.experiences;
+  let selectedProjects = master.projects;
+  let selectedSkills = master.skills;
+  let selectedCerts = master.certifications;
+  let tailoredHeadline = parsedJd.roleTitle || chosenBase?.headline || master.headline;
 
-  // Gather candidate bullets from master profile (filtered by base resume if selected)
-  const jdTerms = new Set(
-    [
-      ...parsedJd.mustHaveSkills,
-      ...parsedJd.niceToHaveSkills,
-      ...parsedJd.keywords,
-    ].map((t) => t.toLowerCase())
-  );
+  try {
+    const picked = await selectRelevantItemsForJD(master, parsedJd);
+    if (picked.headline) tailoredHeadline = picked.headline;
 
-  const sourceBullets: { id: number; content: string; tags: string[]; score: number }[] =
-    [];
-  for (const exp of master.experiences) {
+    const projSet = new Set(picked.selectedProjectIds || []);
+    const skillSet = new Set(picked.selectedSkillIds || []);
+    const expSet = new Set(picked.selectedExperienceIds || []);
+    const bulletSet = new Set(picked.selectedBulletIds || []);
+    const certSet = new Set(picked.selectedCertificationIds || []);
+
+    const fallback = selectTopFallbackItems(master, parsedJd);
+
+    // Filter projects strictly (max 4)
+    const aiProjects = master.projects.filter((p) => p.id && projSet.has(p.id)).slice(0, 4);
+    selectedProjects = aiProjects.length > 0 ? aiProjects : fallback.projects;
+
+    // Filter skills strictly (max 14)
+    const aiSkills = master.skills.filter((s) => s.id && skillSet.has(s.id)).slice(0, 14);
+    selectedSkills = aiSkills.length > 0 ? aiSkills : fallback.skills;
+
+    // Filter experiences & bullets strictly (max 4 roles, max 10 bullets total)
+    const aiExps = master.experiences
+      .filter((e) => (expSet.size === 0 ? true : e.id && expSet.has(e.id)))
+      .map((e) => ({
+        ...e,
+        bullets:
+          bulletSet.size > 0
+            ? e.bullets.filter((b) => b.id && bulletSet.has(b.id)).slice(0, 3)
+            : e.bullets.slice(0, 3),
+      }))
+      .filter((e) => e.bullets.length > 0)
+      .slice(0, 4);
+    selectedExperiences = aiExps.length > 0 ? aiExps : fallback.experiences;
+
+    const aiCerts = master.certifications.filter((c) => c.id && certSet.has(c.id)).slice(0, 4);
+    selectedCerts = aiCerts.length > 0 ? aiCerts : fallback.certifications;
+  } catch {
+    const fallback = selectTopFallbackItems(master, parsedJd);
+    selectedExperiences = fallback.experiences;
+    selectedProjects = fallback.projects;
+    selectedSkills = fallback.skills;
+    selectedCerts = fallback.certifications;
+  }
+
+  // Step 2: Rewrite ONLY the selected bullets in XYZ style for this JD
+  const sourceBullets: { id: number; content: string; tags: string[] }[] = [];
+  for (const exp of selectedExperiences) {
     for (const b of exp.bullets) {
-      if (!b.id) continue;
-      if (selectedBulletIds && selectedBulletIds.size > 0 && !selectedBulletIds.has(b.id)) {
-        continue;
+      if (b.id) {
+        sourceBullets.push({ id: b.id, content: b.content, tags: b.tags });
       }
-      const lower = b.content.toLowerCase();
-      let relevance = 0;
-      for (const term of jdTerms) {
-        if (lower.includes(term)) relevance += 2;
-      }
-      for (const tag of b.tags) {
-        if (jdTerms.has(tag.toLowerCase())) relevance += 3;
-      }
-      sourceBullets.push({
-        id: b.id,
-        content: b.content,
-        tags: b.tags,
-        score: relevance,
-      });
     }
   }
 
-  // Sort by relevance and take top 14 bullets
-  const topBullets = [...sourceBullets]
-    .sort((a, b) => b.score - a.score)
-    .slice(0, 14);
-
-  const rewritten = await rewriteBulletsForJD(
-    topBullets.map((b) => ({ id: b.id, content: b.content, tags: b.tags })),
-    parsedJd
-  );
+  const rewritten = await rewriteBulletsForJD(sourceBullets, parsedJd);
   const rewrittenMap = new Map(
     rewritten.map((r) => [r.sourceBulletId, r.rewritten])
   );
 
   const factCheck = validateFactLock(
     rewritten,
-    topBullets.map((b) => ({ id: b.id, content: b.content })),
+    sourceBullets.map((b) => ({ id: b.id, content: b.content })),
     master.skills.map((s) => s.name)
   );
 
+  // Build focused subset profile for summary & cover letter generation
+  const focusedProfile: ResumeData = {
+    ...master,
+    headline: tailoredHeadline,
+    experiences: selectedExperiences.map((exp) => ({
+      ...exp,
+      bullets: exp.bullets.map((b) => ({
+        ...b,
+        content: (b.id && rewrittenMap.get(b.id)) || b.content,
+        sourceBulletId: b.id,
+      })),
+    })),
+    projects: selectedProjects,
+    skills: selectedSkills,
+    certifications: selectedCerts,
+  };
+
   const { summary, coverLetter } = await generateTailoredSummaryAndCoverLetter(
-    master,
+    focusedProfile,
     parsedJd,
     opts.company || ""
   );
 
-  const topBulletIds = new Set(topBullets.map((b) => b.id));
-
-  // Build tailored ResumeData
   const tailoredData: ResumeData = {
-    ...master,
-    headline: chosenBase?.headline || parsedJd.roleTitle || master.headline,
+    ...focusedProfile,
     summary: summary || chosenBase?.summary || master.summary,
-    experiences: master.experiences
-      .map((exp) => ({
-        ...exp,
-        bullets: exp.bullets
-          .filter((b) => b.id && topBulletIds.has(b.id))
-          .map((b) => ({
-            ...b,
-            content: (b.id && rewrittenMap.get(b.id)) || b.content,
-            sourceBulletId: b.id,
-          })),
-      }))
-      .filter((exp) => exp.bullets.length > 0),
-    projects: master.projects.filter((p) => {
-      if (!selectedProjectIds || selectedProjectIds.size === 0) return true;
-      return p.id ? selectedProjectIds.has(p.id) : true;
-    }),
-    skills: [...master.skills].sort((a, b) => {
-      const aMatch = jdTerms.has(a.name.toLowerCase()) ? 1 : 0;
-      const bMatch = jdTerms.has(b.name.toLowerCase()) ? 1 : 0;
-      return bMatch - aMatch;
-    }),
   };
 
-  // Compute ATS keyword score on plain text
+  // Compute ATS keyword score on the focused tailored resume
   const flatText = [
     tailoredData.headline,
     tailoredData.summary,
@@ -154,6 +220,7 @@ export async function generateTailoredResume(opts: TailorOptions) {
     tailoredData.projects
       .map((p) => `${p.name} ${p.techStack.join(" ")} ${p.bullets.join(" ")}`)
       .join(" "),
+    tailoredData.certifications.map((c) => c.name).join(" "),
   ].join("\n");
 
   const ats = computeAtsScore(flatText, parsedJd);
